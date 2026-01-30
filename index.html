@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<title>Snakes & Ladders – Fri lek</title>
+
+<style>
+html,body{
+  margin:0;
+  padding:0;
+  background:#efe7d8;
+  font-family:system-ui,sans-serif;
+}
+#top{
+  text-align:center;
+  font-size:22px;
+  margin:8px;
+}
+#container{
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;
+  gap:20px;
+}
+canvas{
+  border-radius:12px;
+  touch-action:none;
+}
+.dice{
+  width:90px;
+  height:90px;
+  user-select:none;
+}
+</style>
+</head>
+
+<body>
+
+<div id="top">🎲 Fri lek – slå tärning och flytta fritt</div>
+
+<div id="container">
+  <img id="diceRed" class="dice" src="red1.png">
+  <canvas id="game"></canvas>
+  <img id="diceBlue" class="dice" src="blue1.png">
+</div>
+
+<script>
+/* ================= CANVAS ================= */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const SIZE = 10;
+let cell = 0;
+
+const boardImg = new Image();
+boardImg.src = "board.png";
+
+/* ================= AUDIO ================= */
+const audio = new (window.AudioContext||window.webkitAudioContext)();
+
+function tone(freq, dur){
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  o.frequency.value = freq;
+  g.gain.value = 0.25;
+  o.connect(g);
+  g.connect(audio.destination);
+  o.start();
+  o.stop(audio.currentTime + dur);
+}
+
+const rewardSound = () => tone(650,0.35);
+const dangerSound = () => tone(180,0.4);
+const rollClick   = () => tone(420,0.05);
+const rollStop    = () => tone(620,0.25);
+
+/* ================= DATA ================= */
+const ladderCells = [9,18,28,36,51,71,78];
+const snakeCells  = [16,59,63,67,89,95];
+
+let players = [
+  {x:0,y:0,color:"#c0392b"},
+  {x:0,y:0,color:"#2980b9"}
+];
+let dragging = null;
+
+/* ================= HELPERS ================= */
+function cellCenter(n){
+  const i = n-1;
+  const row = SIZE-1-Math.floor(i/SIZE);
+  const col = i%SIZE;
+  return {x:col*cell+cell/2, y:row*cell+cell/2};
+}
+
+/* ================= RESIZE ================= */
+function resize(){
+  const h = window.innerHeight - 140;
+  canvas.width = h;
+  canvas.height = h;
+  cell = h / SIZE;
+
+  // STARTPOSITIONER – INNANFÖR CANVAS
+  players[0].x = cell * 0.5;
+  players[0].y = canvas.height - cell * 0.5;
+
+  players[1].x = canvas.width - cell * 0.5;
+  players[1].y = canvas.height - cell * 0.5;
+}
+resize();
+window.addEventListener("resize", resize);
+
+/* ================= DICE ================= */
+function rollDiceImage(color, img){
+  let frames = 18;
+  let value = 1;
+
+  const it = setInterval(()=>{
+    value = Math.floor(Math.random()*6)+1;
+    img.src = `${color}${value}.png`;
+    rollClick();
+
+    if(--frames <= 0){
+      clearInterval(it);
+      rollStop();
+      console.log(color,"dice:",value);
+    }
+  },70);
+}
+
+diceRed.onclick  = ()=>rollDiceImage("red", diceRed);
+diceBlue.onclick = ()=>rollDiceImage("blue", diceBlue);
+
+/* ================= INPUT ================= */
+canvas.addEventListener("pointerdown",e=>{
+  const r = canvas.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+
+  players.forEach(p=>{
+    if(Math.hypot(x-p.x,y-p.y) < cell/2){
+      dragging = p;
+    }
+  });
+});
+
+canvas.addEventListener("pointermove",e=>{
+  if(!dragging) return;
+  const r = canvas.getBoundingClientRect();
+  dragging.x = e.clientX - r.left;
+  dragging.y = e.clientY - r.top;
+});
+
+canvas.addEventListener("pointerup",()=>{
+  if(!dragging) return;
+
+  ladderCells.forEach(n=>{
+    const c = cellCenter(n);
+    if(Math.hypot(dragging.x-c.x, dragging.y-c.y) < cell/2){
+      rewardSound();
+    }
+  });
+
+  snakeCells.forEach(n=>{
+    const c = cellCenter(n);
+    if(Math.hypot(dragging.x-c.x, dragging.y-c.y) < cell/2){
+      dangerSound();
+    }
+  });
+
+  dragging = null;
+});
+
+/* ================= DRAW ================= */
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(boardImg,0,0,canvas.width,canvas.height);
+
+  players.forEach(p=>{
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, cell/3, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+
+</body>
+</html>
